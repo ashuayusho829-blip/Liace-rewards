@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Recycle & Reward</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/quagga/dist/quagga.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    
+    /* Notification styles */
+    .notification {
+        position: fixed;
+        top: 1rem;
+        left: 50%;
+        transform: translateX(-50%);
+        background-color: #22c55e;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        z-index: 2000;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.5s ease-in-out, visibility 0.5s ease-in-out;
+    }
+    .notification.show {
+        opacity: 1;
+        visibility: visible;
+    }
+    
+    .dropdown-container {
+      position: relative;
+    }
+
+    .dropdown-options {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      margin-top: 0.5rem;
+      width: max-content;
+      z-index: 10;
+      display: none;
+    }
+
+    .dropdown-options.show {
+      display: block;
+    }
+    
+    /* QuaggaJS scanner modal styles */
+    .quagga-modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.8);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+    }
+    #interactive.viewport {
+        position: relative;
+        width: 100%;
+        height: auto;
+        overflow: hidden;
+    }
+    #interactive.viewport canvas, #interactive.viewport video {
+        width: 100%;
+        height: 100%;
+    }
+    .drawingBuffer {
+        position: absolute;
+        top: 0;
+        left: 0;
+    }
+    .drawingBuffer canvas {
+      border: 3px solid #10B981; /* Green color for scan success */
+    }
+  </style>
+</head>
+<body class="bg-slate-50 font-sans text-gray-800">
+
+  <!-- Main Application Container -->
+  <div id="app-container" class="p-4 md:p-8 max-w-4xl mx-auto">
+    <!-- Header -->
+    <header class="bg-white rounded-2xl shadow-lg p-6 flex flex-col md:flex-row justify-between items-center mb-8">
+      <div class="flex items-center space-x-4 mb-4 md:mb-0">
+        <i class="fa-solid fa-recycle text-violet-600 text-4xl"></i>
+        <div>
+          <h1 class="text-2xl font-bold text-gray-900">Recycle & Reward</h1>
+          <p class="text-gray-500">Scan waste, earn points!</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-4">
+        <div class="dropdown-container">
+          <button id="dropdown-button" class="flex items-center space-x-2 rounded-lg p-2 px-3 border border-gray-300 shadow-sm transition-all duration-200 hover:bg-gray-100">
+            <span id="selected-language-text">English</span>
+            <i class="fa-solid fa-chevron-down text-sm transition-transform duration-200"></i>
+          </button>
+          <div id="dropdown-options" class="dropdown-options bg-white rounded-lg shadow-xl p-2 border border-gray-200">
+            <div class="py-1">
+              <div onclick="changeLanguage('en')" data-lang-name="English" class="px-4 py-2 cursor-pointer rounded-md hover:bg-gray-100">English</div>
+              <div onclick="changeLanguage('zh-Hans')" data-lang-name="Mandarin" class="px-4 py-2 cursor-pointer rounded-md hover:bg-gray-100">Mandarin</div>
+              <div onclick="changeLanguage('ja')" data-lang-name="Japanese" data-lang-code="ja" class="px-4 py-2 cursor-pointer rounded-md hover:bg-gray-100">Japanese</div>
+              <div onclick="changeLanguage('mi')" data-lang-name="Maori" class="px-4 py-2 cursor-pointer rounded-md hover:bg-gray-100">Maori</div>
+              <div onclick="changeLanguage('hi')" data-lang-name="Hindi" class="px-4 py-2 cursor-pointer rounded-md hover:bg-gray-100">Hindi</div>
+              <div onclick="changeLanguage('ko')" data-lang-name="Korean" class="px-4 py-2 cursor-pointer rounded-md hover:bg-gray-100">Korean</div>
+              <div onclick="changeLanguage('zh-Hant')" data-lang-name="Cantonese" class="px-4 py-2 cursor-pointer rounded-md hover:bg-gray-100">Cantonese</div>
+            </div>
+          </div>
+        </div>
+        <div id="header-user-info" class="flex items-center space-x-4">
+          <!-- Content will be dynamically updated by JavaScript -->
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main id="main-content">
+      <!-- Content will be dynamically updated by JavaScript -->
+    </main>
+  </div>
+  
+  <!-- Notification Container -->
+  <div id="notification-container" class="notification"></div>
+  
+  <!-- QuaggaJS Barcode Scanner Modal -->
+  <div id="quagga-modal" class="quagga-modal">
+    <div class="relative w-full max-w-lg bg-white rounded-xl shadow-lg p-6 mx-4">
+      <button onclick="closeScanner()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors">
+        <i class="fa-solid fa-xmark text-xl"></i>
+      </button>
+      <h2 id="modal-title" class="text-2xl font-bold text-gray-900 mb-4 text-center">Scan Code</h2>
+      <div id="interactive" class="viewport rounded-lg overflow-hidden border border-gray-300 shadow-inner"></div>
+      <p class="text-sm text-gray-500 text-center my-4">Point your camera at a code to scan it.</p>
+      <div class="flex flex-col items-center space-y-4">
+          <input type="text" id="manual-code-input" placeholder="Enter code manually" class="w-full rounded-lg border-gray-300 shadow-sm p-3 text-center focus:ring-violet-500 focus:border-violet-500"/>
+          <button id="manual-scan-btn" class="w-full bg-violet-600 text-white font-semibold py-2 px-4 rounded-lg transition-all duration-200 hover:bg-violet-700">Scan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript for App Logic -->
+  <script>
+    // Language data object for all translations
+    const LANGUAGES = {
+      'en': {
+        'appTitle': 'Recycle & Reward',
+        'appSubtitle': 'Scan waste, earn points!',
+        'notLoggedIn': 'Not Logged In',
+        'loginMessage': 'Log in to track your recycling progress and redeem amazing rewards.',
+        'loginButton': 'Log In',
+        'simulatedLogin': 'Simulated login for **Kanchan**:',
+        'simulatedWaste': 'To try adding a waste item, use one of these barcodes:',
+        'loginBarcodeKanchan': 'kanchan_login',
+        'plasticBottle': 'Plastic Bottle',
+        'glassBottle': 'Glass Bottle',
+        'steelCan': 'Steel Can',
+        'electronicWaste': 'Electronic Waste',
+        'earnTab': 'Scan Waste',
+        'redeemTab': 'Redeem Rewards',
+        'recycleYourself': 'Recycle Yourself',
+        'scheduleCollection': 'Schedule Collection',
+        'collectionInfo': 'For every item collected, you earn fewer points.',
+        'selectTimeSlot': 'Select a time slot:',
+        'scheduleAndScan': 'Schedule & Add',
+        'rewardsCatalog': 'Rewards Catalog',
+        'redeemedHistory': 'Redeemed History',
+        'noRedeemedRewards': 'You haven\'t redeemed any rewards yet.',
+        'redeemButton': 'Redeem',
+        'pointsText': 'Points',
+        'addWaste': 'Add Waste',
+        'addWastePlaceholder': 'Enter waste barcode',
+        'addWasteButton': 'Add',
+        'invalidLogin': 'Invalid login. Please try again.',
+        'invalidWaste': 'Code not recognized. Please try a valid waste item.',
+        'notEnoughPoints': 'Not enough points to redeem this reward.',
+        'permissionError': 'Could not start the camera. Please check your browser permissions.',
+        'pleaseSelectTime': 'Please select a time slot first.',
+        'redeemedOn': 'Redeemed on:',
+        'youEarned': 'added! You\'ve earned ',
+        'welcome': 'Welcome, ',
+        'months': ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+        'daysOfWeek': ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+        'today': 'Today',
+        'tomorrow': 'Tomorrow',
+        'availableTimes': 'Available Times',
+        'scanCode': 'Scan Code',
+      },
+      'zh-Hans': { // Mandarin
+        'appTitle': '回收与奖励',
+        'appSubtitle': '扫描垃圾，赚取积分！',
+        'notLoggedIn': '未登录',
+        'loginMessage': '登录以追踪您的回收进度并兑换丰厚奖励。',
+        'loginButton': '登录',
+        'simulatedLogin': '模拟登录（**Kanchan**）：',
+        'simulatedWaste': '要尝试添加废品，请使用以下条码之一：',
+        'loginBarcodeKanchan': 'kanchan_login',
+        'plasticBottle': '塑料瓶',
+        'glassBottle': '玻璃瓶',
+        'steelCan': '钢罐',
+        'electronicWaste': '电子废物',
+        'earnTab': '添加废品',
+        'redeemTab': '兑换奖励',
+        'recycleYourself': '亲自回收',
+        'scheduleCollection': '安排回收',
+        'collectionInfo': '每件回收物品赚取的积分较少。',
+        'selectTimeSlot': '选择时间段：',
+        'scheduleAndScan': '安排并添加',
+        'rewardsCatalog': '奖励目录',
+        'redeemedHistory': '已兑换历史',
+        'noRedeemedRewards': '您尚未兑换任何奖励。',
+        'redeemButton': '兑换',
+        'pointsText': '积分',
+        'addWaste': '添加废品',
+        'addWastePlaceholder': '输入废品条码',
+        'addWasteButton': '添加',
+        'invalidLogin': '登录无效。请重试。',
+        'invalidWaste': '未识别条码。请尝试有效的废品条码。',
+        'notEnoughPoints': '积分不足以兑换此奖励。',
+        'permissionError': '无法启动相机。请检查您的浏览器权限。',
+        'pleaseSelectTime': '请先选择一个时间段。',
+        'redeemedOn': '兑换于：',
+        'youEarned': '已添加！您已获得',
+        'welcome': '欢迎您，',
+        'months': ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'],
+        'daysOfWeek': ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'],
+        'today': '今天',
+        'tomorrow': '明天',
+        'availableTimes': '可用时间',
+        'scanCode': '扫描码',
+      },
+      'ja': { // Japanese
+        'appTitle': 'リサイクル＆リワード',
+        'appSubtitle': 'ゴミをスキャンしてポイントを獲得！',
+        'notLoggedIn': 'ログインしていません',
+        'loginMessage': 'ログインしてリサイクルの進捗を追跡し、素晴らしい報酬を獲得しましょう。',
+        'loginButton': 'ログイン',
+        'simulatedLogin': 'シミュレーションログイン（**Kanchan**）：',
+        'simulatedWaste': '廃棄物を追加するには、以下のいずれかのバーコードを使用してください：',
+        'loginBarcodeKanchan': 'kanchan_login',
+        'plasticBottle': 'ペットボトル',
+        'glassBottle': 'ガラス瓶',
+        'steelCan': 'スチール缶',
+        'electronicWaste': '電子廃棄物',
+        'earnTab': 'ゴミを追加',
+        'redeemTab': '報酬を交換',
+        'recycleYourself': 'ご自身でリサイクル',
+        'scheduleCollection': '回収を予約',
+        'collectionInfo': '回収されたアイテムごとに獲得できるポイントが少なくなります。',
+        'selectTimeSlot': '時間帯を選択：',
+        'scheduleAndScan': '予約＆追加',
+        'rewardsCatalog': '報酬カタログ',
+        'redeemedHistory': '交換履歴',
+        'noRedeemedRewards': 'まだ報酬を交換していません。',
+        'redeemButton': '交換する',
+        'pointsText': 'ポイント',
+        'addWaste': 'ゴミを追加',
+        'addWastePlaceholder': '廃棄物バーコードを入力',
+        'addWasteButton': '追加',
+        'invalidLogin': 'ログインが無効です。もう一度お試しください。',
+        'invalidWaste': 'コードが認識されません。有効な廃棄物コードをお試しください。',
+        'notEnoughPoints': 'この報酬を交換するのに十分なポイントがありません。',
+        'permissionError': 'カメラを起動できませんでした。ブラウザの権限を確認してください。',
+        'pleaseSelectTime': 'まず時間帯を選択してください。',
+        'redeemedOn': '交換日：',
+        'youEarned': 'を追加しました！あなた:',
+        'welcome': 'ようこそ、',
+        'months': ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+        'daysOfWeek': ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'],
+        'today': '今日',
+        'tomorrow': '明日',
+        'availableTimes': '利用可能な時間',
+        'scanCode': 'コードをスキャン',
+      },
+      'mi': { // Maori
+        'appTitle': 'Hangarua & Painga',
+        'appSubtitle': 'Karapa para, whiwhi piro!',
+        'notLoggedIn': 'Kāore i Whakauru',
+        'loginMessage': 'Takiuru ki te whai i tō ahunga whakamua hangarua me te whakahoki i ngā utu whakamīharo.',
+        'loginInputPlaceholder': 'Whakauru ingoa kaiwhakamahi, waehere QR ranei',
+        'loginButton': 'Takiuru',
+        'simulatedLogin': 'Waehere QR takiuru tūmomo mō **Kanchan**:',
+        'simulatedWaste': 'Ki te whakamātau i te tāpiri i tētahi tūemi para, whakamahia tētahi o ēnei waehere pae:',
+        'loginBarcodeKanchan': 'kanchan_login',
+        'plasticBottle': 'Pounamu Kirihou',
+        'glassBottle': 'Pounamu Karāhe',
+        'steelCan': 'Kene rino',
+        'electronicWaste': 'Parapara Hiko',
+        'earnTab': 'Tāpiri Para',
+        'redeemTab': 'Whakawhiti Utu',
+        'recycleYourself': 'Whakaharua koe anō',
+        'scheduleCollection': 'Tātai Kohinga',
+        'collectionInfo': 'Mō ia tūemi ka kohia, he iti iho ngā piro ka whiwhi koe.',
+        'selectTimeSlot': 'Tīpakohia tētahi wāhi wā:',
+        'scheduleAndScan': 'Tātai me te Tāpiri',
+        'rewardsCatalog': 'Rārangi Utu',
+        'redeemedHistory': 'Hītori Utu kua Whakahokia',
+        'noRedeemedRewards': 'Kāore anō koe kia whakahoki i ngā utu.',
+        'redeemButton': 'Whakahoki',
+        'pointsText': 'Piro',
+        'addWaste': 'Tāpiri Para',
+        'addWastePlaceholder': 'Whakauru waehere pae para',
+        'addWasteButton': 'Tāpiri',
+        'invalidLogin': 'Kāore i te tōtika te takiuru. Whakamātauria anō.',
+        'invalidWaste': 'Kāore i te mōhiotia te waehere pae. Whakamātauria tētahi waehere pae para tōtika.',
+        'notEnoughPoints': 'Kāore i te ranea ngā piro hei whakahoki i tēnei utu.',
+        'permissionError': 'Kāore i taea te tīmata i te kāmera. Tirohia ngā whakaaetanga o tō pūtirotiro.',
+        'pleaseSelectTime': 'Tēnā koa tīpakohia tētahi wāhi wā i te tuatahi.',
+        'redeemedOn': 'Kua whakahokia i te:',
+        'youEarned': 'kua tāpirihia! Kua whiwhi koe i te ',
+        'welcome': 'Nau mai, ',
+        'months': ['Kohi-tātea', 'Hui-tanguru', 'Poutū-te-rangi', 'Paenga-whāwhā', 'Haratua', 'Pipiri', 'Hōngongoi', 'Here-turi-kōkā', 'Mahuru', 'Whiringa-ā-nuku', 'Whiringa-ā-rangi', 'Haki-hea'],
+        'daysOfWeek': ['Rātapu', 'Mane', 'Tūrei', 'Wenerei', 'Tāite', 'Paraire', 'Hātarei'],
+        'today': 'Ināianei',
+        'tomorrow': 'Āpōpō',
+        'availableTimes': 'Ngā Wā Wātea',
+        'scanCode': 'Karapa Waehere',
+      },
+      'hi': { // Hindi
+        'appTitle': 'रीसायकल और रिवार्ड',
+        'appSubtitle': 'अपशिष्ट स्कैन करें, अंक अर्जित करें!',
+        'notLoggedIn': 'लॉग इन नहीं किया गया',
+        'loginMessage': 'अपनी रीसाइक्लिंग प्रगति को ट्रैक करने और अद्भुत पुरस्कारों को भुनाने के लिए लॉग इन करें।',
+        'loginButton': 'लॉग इन करें',
+        'simulatedLogin': 'कंचन** के लिए नकली लॉगिन:',
+        'simulatedWaste': 'अपशिष्ट वस्तु को जोड़ने के लिए, इनमें से किसी एक बारकोड का उपयोग करें:',
+        'loginBarcodeKanchan': 'kanchan_login',
+        'plasticBottle': 'प्लास्टिक बोतल',
+        'glassBottle': 'कांच की बोतल',
+        'steelCan': 'स्टील का डिब्बा',
+        'electronicWaste': 'इलेक्ट्रॉनिक अपशिष्ट',
+        'earnTab': 'अपशिष्ट जोड़ें',
+        'redeemTab': 'पुरस्कार भुनाएं',
+        'recycleYourself': 'स्वयं रीसायकल करें',
+        'scheduleCollection': 'संग्रह का समय निर्धारित करें',
+        'collectionInfo': 'प्रत्येक एकत्रित वस्तु के लिए, आप कम अंक अर्जित करते हैं।',
+        'selectTimeSlot': 'समय स्लॉट चुनें:',
+        'scheduleAndScan': 'समय निर्धारित करें और जोड़ें',
+        'rewardsCatalog': 'पुरस्कार कैटलॉग',
+        'redeemedHistory': 'भुनाया गया इतिहास',
+        'noRedeemedRewards': 'आपने अभी तक कोई पुरस्कार नहीं भुनाया है।',
+        'redeemButton': 'भुनाएं',
+        'pointsText': 'अंक',
+        'addWaste': 'अपशिष्ट जोड़ें',
+        'addWastePlaceholder': 'अपशिष्ट बारकोड दर्ज करें',
+        'addWasteButton': 'जोड़ें',
+        'invalidLogin': 'अमान्य लॉगिन। कृपया पुनः प्रयास करें।',
+        'invalidWaste': 'बारकोड पहचाना नहीं गया। कृपया एक वैध अपशिष्ट वस्तु बारकोड का प्रयास करें।',
+        'notEnoughPoints': 'इस पुरस्कार को भुनाने के लिए पर्याप्त अंक नहीं हैं।',
+        'permissionError': 'कैमरा शुरू नहीं कर सका। कृपया अपने ब्राउज़र अनुमतियों की जांच करें।',
+        'pleaseSelectTime': 'कृपया पहले एक समय स्लॉट चुनें।',
+        'redeemedOn': 'पर भुनाया गया:',
+        'youEarned': 'जोड़ा गया! आपने अर्जित किए हैं ',
+        'welcome': 'स्वागत है, ',
+        'months': ['जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'],
+        'daysOfWeek': ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'],
+        'today': 'आज',
+        'tomorrow': 'कल',
+        'availableTimes': 'उपलब्ध समय',
+        'scanCode': 'कोड स्कैन करें',
+      },
+      'ko': { // Korean
+        'appTitle': '재활용 & 보상',
+        'appSubtitle': '쓰레기를 스캔하고 포인트를 받으세요!',
+        'notLoggedIn': '로그인되지 않음',
+        'loginMessage': '로그인하여 재활용 진행 상황을 추적하고 놀라운 보상을 받으세요.',
+        'loginButton': '로그인',
+        'simulatedLogin': 'Kanchan**을 위한 시뮬레이션 로그인:',
+        'simulatedWaste': '쓰레기 품목을 추가하려면 다음 바코드 중 하나를 사용하세요:',
+        'loginBarcodeKanchan': 'kanchan_login',
+        'plasticBottle': '플라스틱 병',
+        'glassBottle': '유리병',
+        'steelCan': '철 캔',
+        'electronicWaste': '전자 폐기물',
+        'earnTab': '쓰레기 추가',
+        'redeemTab': '보상 받기',
+        'recycleYourself': '직접 재활용',
+        'scheduleCollection': '수거 예약',
+        'collectionInfo': '수거된 품목당 더 적은 포인트를 받습니다.',
+        'selectTimeSlot': '시간대를 선택하세요:',
+        'scheduleAndScan': '예약 및 추가',
+        'rewardsCatalog': '보상 카탈로그',
+        'redeemedHistory': '획득 내역',
+        'noRedeemedRewards': '아직 보상을 획득하지 않았습니다.',
+        'redeemButton': '획득하기',
+        'pointsText': '포인트',
+        'addWaste': '쓰레기 추가',
+        'addWastePlaceholder': '쓰레기 바코드 입력',
+        'addWasteButton': '추가',
+        'invalidLogin': '잘못된 로그인입니다. 다시 시도해주세요.',
+        'invalidWaste': '바코드가 인식되지 않았습니다. 유효한 쓰레기 바코드를 시도해주세요.',
+        'notEnoughPoints': '이 보상을 받기에 포인트가 충분하지 않습니다.',
+        'permissionError': '카메라를 시작할 수 없습니다. 브라우저 권한을 확인해주세요。',
+        'pleaseSelectTime': '먼저 시간대를 선택해주세요。',
+        'redeemedOn': '획득일:',
+        'youEarned': '추가 완료! ',
+        'welcome': '환영합니다, ',
+        'months': ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
+        'daysOfWeek': ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'],
+        'today': '오늘',
+        'tomorrow': '내일',
+        'availableTimes': '사용 가능한 시간',
+        'scanCode': '코드 스캔',
+      },
+      'zh-Hant': { // Cantonese
+        'appTitle': '回收獎勵',
+        'appSubtitle': '掃描廢物，賺取積分！',
+        'notLoggedIn': '未登入',
+        'loginMessage': '登入以追蹤你的回收進度並兌換豐富獎勵。',
+        'loginButton': '登入',
+        'simulatedLogin': '模擬登入（**Kanchan**）：',
+        'simulatedWaste': '如需添加廢物，請使用以下條碼之一：',
+        'loginBarcodeKanchan': 'kanchan_login',
+        'plasticBottle': '膠樽',
+        'glassBottle': '玻璃樽',
+        'steelCan': '鐵罐',
+        'electronicWaste': '電子廢物',
+        'earnTab': '添加廢物',
+        'redeemTab': '兌換獎勵',
+        'recycleYourself': '親自回收',
+        'scheduleCollection': '預約收集',
+        'collectionInfo': '每次收集的物品，你將獲得較少的積分。',
+        'selectTimeSlot': '選擇時間段：',
+        'scheduleAndScan': '預約並添加',
+        'rewardsCatalog': '獎勵目錄',
+        'redeemedHistory': '已兌換紀錄',
+        'noRedeemedRewards': '你尚未兌換任何獎勵。',
+        'redeemButton': '兌換',
+        'pointsText': '積分',
+        'addWaste': '添加廢物',
+        'addWastePlaceholder': '輸入廢物條碼',
+        'addWasteButton': '添加',
+        'invalidLogin': '無效登入。請重試。',
+        'invalidWaste': '無法辨識條碼。請嘗試有效的廢物條碼。',
+        'notEnoughPoints': '積分不足以兌換此獎勵。',
+        'permissionError': '無法啟動相機。請檢查你的瀏覽器權限。',
+        'pleaseSelectTime': '請先選擇一個時間段。',
+        'redeemedOn': '兌換於：',
+        'youEarned': '已添加！你已獲得',
+        'welcome': '歡迎你，',
+        'months': ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'],
+        'daysOfWeek': ['日曜日', '一', '二', '三', '四', '五', '六'],
+        'today': '今天',
+        'tomorrow': '明天',
+        'availableTimes': '可用時間',
+        'scanCode': '掃描碼',
+      },
+    };
+
+    let currentLanguage = 'en';
+    let translations = LANGUAGES[currentLanguage];
+
+    // Constants for the app's data
+    const REWARDS_DATA = [
+      { id: 1, name: '10% off at Local Restaurant', points: 500, type: 'Restaurant Voucher', image: 'https://placehold.co/400x200/4c1d95/c4b5fd?text=Restaurant+Voucher' },
+      { id: 2, name: '$25 Store Gift Card', points: 1000, type: 'Store Discount', image: 'https://placehold.co/400x200/5b21b6/e0e7ff?text=Store+Gift+Card' },
+      { id: 3, name: 'Free Coffee Voucher', points: 250, type: 'Restaurant Voucher', image: 'https://placehold.co/400x200/6d28d9/ede9fe?text=Coffee+Voucher' },
+      { id: 4, name: '20% off Online Store', points: 750, type: 'Store Discount', image: 'https://placehold.co/400x200/7c3aed/c7d2fe?text=Online+Discount' },
+      { id: 5, name: 'Movie Ticket', points: 1500, type: 'Experience', image: 'https://placehold.co/400x200/8b5cf6/d1d5db?text=Movie+Ticket' },
+    ];
+
+    const WASTE_DATA = {
+        'recycle': [
+            { id: 1, name: 'Plastic Bottle', points: 1.5, icon: '<i class="fa-solid fa-flask-vial text-blue-500 text-3xl"></i>' },
+            { id: 2, name: 'Glass Bottle', points: 2, icon: '<i class="fa-solid fa-wine-glass-empty text-green-500 text-3xl"></i>' },
+            { id: 3, name: 'Steel Can', points: 8, icon: '<i class="fa-solid fa-box text-gray-500 text-3xl"></i>' },
+            { id: 4, name: 'Electronic Waste', points: 20, icon: '<i class="fa-solid fa-microchip text-violet-600 text-3xl"></i>' },
+        ],
+        'collect': [
+            { id: 1, name: 'Plastic Bottle', points: 1, icon: '<i class="fa-solid fa-flask-vial text-blue-500 text-3xl"></i>' },
+            { id: 2, name: 'Glass Bottle', points: 1, icon: '<i class="fa-solid fa-wine-glass-empty text-green-500 text-3xl"></i>' },
+            { id: 3, name: 'Steel Can', points: 4, icon: '<i class="fa-solid fa-box text-gray-500 text-3xl"></i>' },
+            { id: 4, name: 'Electronic Waste', points: 10, icon: '<i class="fa-solid fa-microchip text-violet-600 text-3xl"></i>' },
+        ]
+    };
+    
+    // Barcode-to-waste mapping for simulated scanning
+    const BARCODE_TO_WASTE = {
+      '123456789012': WASTE_DATA['recycle'][0], // Plastic Bottle
+      '987654321098': WASTE_DATA['recycle'][1], // Glass Bottle
+      '111222333444': WASTE_DATA['recycle'][2], // Steel Can
+      '444555666777': WASTE_DATA['recycle'][3], // Electronic Waste
+    };
+
+    const LOGIN_CODE = 'kanchan_login';
+    const LOGIN_USERNAME = 'Kanchan';
+
+    // Global state variables
+    let points = 0;
+    let isLoggedIn = false;
+    let username = '';
+    let redeemedRewards = [];
+    let activeTab = 'earn';
+    let currentScannerCallback = null;
+    let selectedCollectionTime = null;
+    let isQuaggaRunning = false;
+
+    const appContainer = document.getElementById('app-container');
+    const headerUserInfo = document.getElementById('header-user-info');
+    const mainContent = document.getElementById('main-content');
+    const notificationContainer = document.getElementById('notification-container');
+    const quaggaModal = document.getElementById('quagga-modal');
+    
+    // QuaggaJS configuration
+    const quaggaConfig = {
+      inputStream: {
+        name: "Live",
+        type: "LiveStream",
+        target: document.querySelector('#interactive'),
+        constraints: {
+          width: 640,
+          height: 480,
+          facingMode: "environment" // Use the back camera
+        },
+      },
+      decoder: {
+        readers: ["qr_code_reader", "ean_reader", "ean_8_reader", "upc_reader", "code_128_reader"]
+      }
+    };
+    
+    // Main Quagga event handler
+    function handleScanEvent(result) {
+      if (result && result.codeResult) {
+        const code = result.codeResult.code;
+        if (isQuaggaRunning) {
+          isQuaggaRunning = false;
+          Quagga.stop();
+          console.log(`Code detected: ${code}`);
+          if (currentScannerCallback) {
+              currentScannerCallback(code);
+          }
+        }
+      }
+    }
+    
+    // Function to handle the login logic
+    function handleLogin(code) {
+      if (code === LOGIN_CODE) {
+        isLoggedIn = true;
+        username = LOGIN_USERNAME;
+        points = 1200; // Simulate initial points
+        redeemedRewards = [];
+        closeScanner();
+        showNotification(translations.welcome + username + '!');
+        render();
+      } else {
+        showNotification(translations.invalidLogin, 'error');
+        // Let user try again without closing modal
+        setTimeout(() => isQuaggaRunning = true, 500);
+      }
+    }
+
+    // Function to handle scanning a waste item
+    function handleScanWaste(code, type) {
+      const wasteItem = BARCODE_TO_WASTE[code];
+      if (wasteItem) {
+        const awardedPoints = (type === 'collect') ? WASTE_DATA['collect'][wasteItem.id-1].points : wasteItem.points;
+        points += awardedPoints;
+        closeScanner();
+        showNotification(`${translations[camelCase(wasteItem.name)]} ${translations.youEarned} ${awardedPoints} ${translations.pointsText.toLowerCase()}.`);
+        render();
+      } else {
+        showNotification(translations.invalidWaste, 'error');
+        // Let user try again without closing modal
+        setTimeout(() => isQuaggaRunning = true, 500);
+      }
+    }
+    
+    // Function to handle redeeming a reward
+    function handleRedeemReward(reward) {
+      if (points >= reward.points) {
+        points -= reward.points;
+        redeemedRewards.push({ ...reward, redeemedAt: new Date() });
+        showNotification(`You successfully redeemed "${reward.name}"!`);
+        render();
+      } else {
+        showNotification(translations.notEnoughPoints, 'error');
+      }
+    }
+
+    // Function to show a temporary notification
+    function showNotification(message, type = 'success') {
+        notificationContainer.textContent = message;
+        
+        if (type === 'error') {
+            notificationContainer.style.backgroundColor = '#ef4444'; // Red for errors
+        } else {
+            notificationContainer.style.backgroundColor = '#22c55e'; // Green for success
+        }
+
+        notificationContainer.classList.add('show');
+        setTimeout(() => {
+            notificationContainer.classList.remove('show');
+        }, 3000);
+    }
+
+    // Function to open the code scanner
+    function openScanner(callback, modalTitle, scanType) {
+      currentScannerCallback = (code) => callback(code, scanType);
+      document.getElementById('modal-title').textContent = modalTitle;
+      document.getElementById('manual-code-input').value = '';
+      
+      const manualScanBtn = document.getElementById('manual-scan-btn');
+      manualScanBtn.onclick = () => {
+        const code = document.getElementById('manual-code-input').value;
+        if (code) {
+          currentScannerCallback(code);
+          closeScanner();
+        } else {
+          showNotification('Please enter a code.', 'error');
+        }
+      };
+
+      quaggaModal.style.display = 'flex';
+      Quagga.init(quaggaConfig, function(err) {
+        if (err) {
+          console.error(err);
+          showNotification(translations.permissionError, 'error');
+          return;
+        }
+        Quagga.start();
+        isQuaggaRunning = true;
+        
+        // Add listeners for drawing and detecting
+        Quagga.onDetected(handleScanEvent);
+        Quagga.onProcessed(function(result) {
+            let drawingCtx = Quagga.canvas.ctx.overlay;
+            let drawingCanvas = Quagga.canvas.dom.overlay;
+            drawingCtx.clearRect(0, 0, parseInt(drawingCanvas.width), parseInt(drawingCanvas.height));
+            if (result.boxes) {
+                result.boxes.forEach(function(box) {
+                    Quagga.ImageDebug.drawPath(box, { x: 0, y: 1 }, drawingCtx, { color: "green", lineWidth: 2 });
+                });
+            }
+        });
+      });
+    }
+
+    // Function to close the code scanner
+    function closeScanner() {
+      quaggaModal.style.display = 'none';
+      if (Quagga && isQuaggaRunning) {
+        Quagga.stop();
+        isQuaggaRunning = false;
+        // Clear drawing canvas when stopped
+        let drawingCtx = Quagga.canvas.ctx.overlay;
+        let drawingCanvas = Quagga.canvas.dom.overlay;
+        if (drawingCtx && drawingCanvas) {
+             drawingCtx.clearRect(0, 0, parseInt(drawingCanvas.width), parseInt(drawingCanvas.height));
+        }
+      }
+      currentScannerCallback = null;
+    }
+
+    // Generate time slots from 6 AM to 7 PM for tomorrow
+    function generateTimeSlots() {
+        const slots = [];
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        let start = new Date(tomorrow);
+        start.setHours(6, 0, 0, 0); // Start at 6:00 AM
+
+        let end = new Date(tomorrow);
+        end.setHours(19, 0, 0, 0); // End at 7:00 PM
+
+        for (let d = start; d <= end; d.setMinutes(d.getMinutes() + 30)) {
+            const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            slots.push({
+                time: time,
+                fullDate: d.toISOString()
+            });
+        }
+        return slots;
+    }
+
+    // Set the selected collection time
+    function selectCollectionTime(time) {
+      selectedCollectionTime = time;
+      render();
+    }
+
+    // Function to change the language
+    function changeLanguage(lang) {
+      currentLanguage = lang;
+      translations = LANGUAGES[lang];
+      render();
+    }
+    
+    // Toggle the dropdown menu
+    function toggleDropdown() {
+      const dropdownOptions = document.getElementById('dropdown-options');
+      const chevronIcon = document.querySelector('#dropdown-button i');
+      dropdownOptions.classList.toggle('show');
+      chevronIcon.classList.toggle('rotate-180');
+    }
+    
+    // Close the dropdown if the user clicks outside of it
+    window.addEventListener('click', (event) => {
+      const dropdownContainer = document.querySelector('.dropdown-container');
+      if (!dropdownContainer.contains(event.target)) {
+        const dropdownOptions = document.getElementById('dropdown-options');
+        const chevronIcon = document.querySelector('#dropdown-button i');
+        dropdownOptions.classList.remove('show');
+        chevronIcon.classList.remove('rotate-180');
+      }
+    });
+
+    // Render the login screen
+    function renderLoginScreen() {
+      document.querySelector('h1').textContent = translations.appTitle;
+      document.querySelector('p.text-gray-500').textContent = translations.appSubtitle;
+      document.getElementById('dropdown-button').onclick = toggleDropdown;
+      document.getElementById('selected-language-text').textContent = document.querySelector(`.dropdown-options div[onclick="changeLanguage('${currentLanguage}')"]`).dataset.langName;
+
+      mainContent.innerHTML = `
+        <div class="flex flex-col items-center justify-center min-h-[80vh] text-center p-8">
+            <i class="fa-solid fa-recycle text-violet-600 text-7xl mb-6 animate-pulse"></i>
+            <h1 class="text-4xl font-bold text-gray-900 mb-4">${translations.appTitle}</h1>
+            <p class="text-lg text-gray-600 mb-8">
+                ${translations.loginMessage}
+            </p>
+            <button onclick="openScanner(handleLogin, '${translations.scanCode} to Log In', null)" class="flex items-center space-x-3 bg-violet-600 text-white font-semibold px-8 py-4 rounded-xl shadow-lg transition-all duration-200 hover:bg-violet-700 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2">
+                <i class="fa-solid fa-qrcode text-xl"></i>
+                <span>${translations.scanCode} to Log In</span>
+            </button>
+            <div class="mt-8 text-sm text-gray-500">
+              <p>${translations.simulatedLogin} **${LOGIN_USERNAME}**: **${LOGIN_CODE}**</p>
+              <p>${translations.simulatedWaste}</p>
+              <ul class="list-disc list-inside mt-2 text-left mx-auto max-w-xs">
+                  <li>${translations.plasticBottle}: 123456789012</li>
+                  <li>${translations.glassBottle}: 987654321098</li>
+                  <li>${translations.steelCan}: 111222333444</li>
+                  <li>${translations.electronicWaste}: 444555666777</li>
+              </ul>
+            </div>
+        </div>
+      `;
+      headerUserInfo.innerHTML = `
+        <div class="flex items-center space-x-2 bg-violet-100 text-violet-800 font-bold px-4 py-2 rounded-xl text-xl">
+            <i class="fa-solid fa-user-circle text-xl"></i>
+            <span>${translations.notLoggedIn}</span>
+        </div>
+      `;
+    }
+
+    // Render the main application dashboard
+    function renderApp() {
+      document.querySelector('h1').textContent = translations.appTitle;
+      document.querySelector('p.text-gray-500').textContent = translations.appSubtitle;
+      document.getElementById('dropdown-button').onclick = toggleDropdown;
+      document.getElementById('selected-language-text').textContent = document.querySelector(`.dropdown-options div[onclick="changeLanguage('${currentLanguage}')"]`).dataset.langName;
+      
+      headerUserInfo.innerHTML = `
+        <div class="flex items-center space-x-4">
+          <div class="flex items-center space-x-2 bg-violet-100 text-violet-800 font-bold px-4 py-2 rounded-xl text-xl">
+            <i class="fa-solid fa-award text-xl"></i>
+            <span>${points} ${translations.pointsText}</span>
+          </div>
+          <div class="flex items-center space-x-2">
+            <i class="fa-solid fa-user-circle text-gray-500 text-xl"></i>
+            <span class="font-semibold text-gray-700">${username}</span>
+          </div>
+          <button onclick="handleLogout()" class="text-gray-500 hover:text-gray-900 transition-colors" title="Logout">
+              <i class="fa-solid fa-right-from-bracket text-xl"></i>
+          </button>
+        </div>
+      `;
+
+      // Render navigation tabs
+      const tabsHtml = `
+        <div class="flex justify-center mb-8">
+            <div class="bg-white rounded-xl shadow-md p-2 flex space-x-2">
+                <button id="tab-earn" onclick="setActiveTab('earn')" class="px-6 py-2 rounded-lg font-semibold transition-colors duration-200 ${activeTab === 'earn' ? 'bg-violet-600 text-white shadow' : 'text-gray-600 hover:bg-slate-100'}">
+                    ${translations.earnTab}
+                </button>
+                <button id="tab-redeem" onclick="setActiveTab('redeem')" class="px-6 py-2 rounded-lg font-semibold transition-colors duration-200 ${activeTab === 'redeem' ? 'bg-violet-600 text-white shadow' : 'text-gray-600 hover:bg-slate-100'}">
+                    ${translations.redeemTab}
+                </button>
+            </div>
+        </div>
+      `;
+      
+      let tabContentHtml = '';
+      if (activeTab === 'earn') {
+        const timeSlots = generateTimeSlots();
+        
+        let timeSlotsHtml = '';
+        if (timeSlots.length > 0) {
+            timeSlotsHtml = `
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                  ${timeSlots.map(slot => `
+                      <button onclick="selectCollectionTime('${slot.fullDate}')" class="py-2 px-4 rounded-lg border transition-all duration-200 ${selectedCollectionTime === slot.fullDate ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'}">
+                          ${slot.time}
+                      </button>
+                  `).join('')}
+                </div>
+            `;
+        } else {
+            timeSlotsHtml = `
+                <div class="text-center text-gray-500 p-8 bg-slate-100 rounded-xl">
+                    <i class="fa-solid fa-clock-rotate-left text-6xl mx-auto mb-4 text-violet-400"></i>
+                    <p>${translations.noSlotsToday}</p>
+                </div>
+            `;
+        }
+
+
+        tabContentHtml = `
+          <div class="bg-white rounded-2xl shadow-lg p-6">
+            <h2 class="text-3xl font-bold text-gray-900 mb-6">${translations.recycleYourself}</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                ${WASTE_DATA['recycle'].map(waste => `
+                    <div class="bg-slate-50 p-6 rounded-xl border border-gray-200 flex flex-col items-center justify-center transition-shadow hover:shadow-md">
+                        <div class="flex-shrink-0 mb-4">${waste.icon}</div>
+                        <h3 class="text-lg font-semibold">${translations[camelCase(waste.name)]}</h3>
+                        <p class="text-sm text-gray-500">
+                          +${waste.points} ${translations.pointsText.toLowerCase()}
+                          <br>
+                          <span class="text-xs text-gray-400">(${translations.simulatedWaste}: ${Object.keys(BARCODE_TO_WASTE).find(key => BARCODE_TO_WASTE[key] === waste)})</span>
+                        </p>
+                        <div class="w-full mt-4 flex flex-col space-y-2">
+                          <button onclick="openScanner(handleScanWaste, '${translations.scanCode} for ${translations[camelCase(waste.name)]}', 'recycle')" class="w-full bg-violet-600 text-white font-semibold py-2 px-4 rounded-lg transition-all duration-200 hover:bg-violet-700">
+                            ${translations.addWasteButton}
+                          </button>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            <div class="mt-12">
+              <h2 class="text-3xl font-bold text-gray-900 mb-6">${translations.scheduleCollection}</h2>
+              <div class="bg-slate-50 p-6 rounded-xl border border-gray-200 flex flex-col items-center justify-center transition-shadow hover:shadow-md">
+                <i class="fa-solid fa-truck-pickup text-4xl text-gray-600 mb-4"></i>
+                <p class="text-sm text-center text-gray-500 mb-4">
+                  ${translations.collectionInfo}
+                </p>
+                <h3 class="text-lg font-semibold text-gray-700 mb-2">${translations.selectTimeSlot}</h3>
+                <div class="w-full mb-6 space-y-4">
+                    ${timeSlotsHtml}
+                </div>
+                <div class="w-full mt-4 flex flex-col space-y-2">
+                  <button onclick="if(selectedCollectionTime) { openScanner(handleScanWaste, '${translations.scanCode} for Collection', 'collect') } else { showNotification('${translations.pleaseSelectTime}', 'error'); }" class="w-full font-semibold py-2 px-4 rounded-lg transition-all duration-200 flex items-center justify-center space-x-2 ${selectedCollectionTime ? 'bg-orange-500 text-white hover:bg-orange-600' : 'bg-gray-300 text-gray-600 cursor-not-allowed'}">
+                      <i class="fa-solid fa-plus text-xs"></i>
+                      <span>${translations.scheduleAndScan}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (activeTab === 'redeem') {
+        tabContentHtml = `
+          <div class="bg-white rounded-2xl shadow-lg p-6">
+            <h2 class="text-3xl font-bold text-gray-900 mb-6">${translations.rewardsCatalog}</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                ${REWARDS_DATA.map(reward => `
+                    <div class="bg-slate-50 rounded-xl overflow-hidden shadow-sm flex flex-col transition-transform transform hover:scale-105">
+                        <img src="${reward.image}" alt="${reward.name}" class="w-full h-36 object-cover"/>
+                        <div class="p-4 flex-grow">
+                            <span class="text-xs font-semibold text-violet-600 bg-violet-100 px-2 py-1 rounded-full">${reward.type}</span>
+                            <h3 class="text-xl font-bold mt-2">${reward.name}</h3>
+                        </div>
+                        <div class="p-4 border-t border-gray-200 flex items-center justify-between">
+                            <div class="flex items-center space-x-1 font-bold text-lg text-violet-600">
+                                <i class="fa-solid fa-award text-base"></i>
+                                <span>${reward.points}</span>
+                            </div>
+                            <button onclick="handleRedeemReward(${JSON.stringify(reward).replace(/"/g, "'")})" ${points < reward.points ? 'disabled' : ''} class="font-semibold py-2 px-5 rounded-lg transition-all duration-200 ${points >= reward.points ? 'bg-violet-600 text-white hover:bg-violet-700' : 'bg-gray-200 text-gray-500 cursor-not-allowed'}">
+                                ${translations.redeemButton}
+                            </button>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            
+            <div class="mt-12">
+              <h2 class="text-3xl font-bold text-gray-900 mb-6">${translations.redeemedHistory}</h2>
+              ${redeemedRewards.length === 0 ? `
+                <div class="text-center text-gray-500 p-8 bg-slate-100 rounded-xl">
+                  <i class="fa-solid fa-gift text-6xl mx-auto mb-4 text-violet-400"></i>
+                  <p>${translations.noRedeemedRewards}</p>
+                </div>
+              ` : `
+                <ul class="space-y-4">
+                  ${redeemedRewards.map(reward => `
+                    <li class="bg-slate-100 p-4 rounded-xl flex items-center space-x-4">
+                      <i class="fa-solid fa-check-circle text-green-500 text-2xl"></i>
+                      <div>
+                        <p class="font-semibold text-lg">${reward.name}</p>
+                        <p class="text-sm text-gray-500">${translations.redeemedOn} ${new Date(reward.redeemedAt).toLocaleDateString()}</p>
+                      </div>
+                    </li>
+                  `).join('')}
+                </ul>
+              `}
+            </div>
+          </div>
+        `;
+      }
+      mainContent.innerHTML = tabsHtml + tabContentHtml;
+    }
+
+    // Set the active tab and re-render
+    function setActiveTab(tab) {
+      activeTab = tab;
+      render();
+    }
+
+    // Function to handle logout
+    function handleLogout() {
+      isLoggedIn = false;
+      username = '';
+      points = 0;
+      redeemedRewards = [];
+      render();
+    }
+
+    // Helper function to convert a string to camel case for translation keys
+    function camelCase(str) {
+      return str.replace(/(?:^\w|[A-Z]|\b\w)/g, function(word, index) {
+        return index === 0 ? word.toLowerCase() : word.toUpperCase();
+      }).replace(/\s+/g, '');
+    }
+
+    // Render the correct screen based on login status
+    function render() {
+      if (isLoggedIn) {
+        renderApp();
+      } else {
+        renderLoginScreen();
+      }
+      
+      // Update the text in the new dropdown after rendering
+      const selectedLangDiv = document.querySelector(`.dropdown-options div[onclick="changeLanguage('${currentLanguage}')"]`);
+      if (selectedLangDiv) {
+        document.getElementById('selected-language-text').textContent = selectedLangDiv.dataset.langName;
+      }
+    }
+
+    // Initial render
+    window.onload = render;
+  </script>
+
+</body>
+</html>
